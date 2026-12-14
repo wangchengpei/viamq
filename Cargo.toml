@@ -11,6 +11,7 @@ include = [
     "/tests/storage_fault.c",
     "/docs/*.md",
     "/README.md",
+    "/README.zh-CN.md",
     "/LICENSE",
     "/CHANGELOG.md",
     "/broker.toml",

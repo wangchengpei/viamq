@@ -68,7 +68,7 @@ jobs:
           arch=$(uname -m)
           name="viamq-${GITHUB_REF_NAME//\//-}-linux-$arch"
           mkdir -p "$name/licenses"
-          cp -r target/release/viamq broker.toml README.md CHANGELOG.md LICENSE docs "$name/"
+          cp -r target/release/viamq broker.toml README.md README.zh-CN.md CHANGELOG.md LICENSE docs "$name/"
           cargo metadata --locked --format-version 1 --filter-platform "$arch-unknown-linux-gnu" |
             jq -r '.packages[] | select(.source != null) | [.name + "-" + .version, .manifest_path, .license] | @tsv' > dependencies.tsv
           while IFS=$'\t' read -r crate manifest license; do
