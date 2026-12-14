@@ -3,6 +3,7 @@
 <p align="center"><strong>面向车端和边缘设备的轻量级 Rust MQTT Broker</strong></p>
 
 <p align="center">
+  <a href="https://github.com/wangchengpei/viamq/actions/workflows/prerelease.yml"><img alt="Linux CI" src="https://github.com/wangchengpei/viamq/actions/workflows/prerelease.yml/badge.svg?branch=main"></a>
   <a href="Cargo.toml"><img alt="Rust 2021" src="https://img.shields.io/badge/Rust-2021-334155?logo=rust&logoColor=white"></a>
   <a href="docs/broker-compatibility.md"><img alt="MQTT 3.1.1" src="https://img.shields.io/badge/MQTT-3.1.1-674EA7?logo=mqtt&logoColor=white"></a>
   <a href="docs/broker-reference.md#持久会话跨重启恢复"><img alt="SQLite 持久化" src="https://img.shields.io/badge/Storage-SQLite-087E96?logo=sqlite&logoColor=white"></a>
@@ -32,12 +33,13 @@ flowchart LR
 
 准备好 Mosquitto 命令行客户端。以下示例使用三个终端，演示如何订阅所有车辆的状态并发布一条上线消息。
 
-**1. 启动 ViaMQ**　在 Linux x86_64 上，从 [预发布页面](https://github.com/wangchengpei/viamq/releases/tag/v0.1.0) 下载压缩包和 `SHA256SUMS` 到同一目录，执行以下命令并保持进程在线。
+**1. 启动 ViaMQ**　在 Linux 上运行 `uname -m` 确认架构。从 [v0.2.0 预发布页面](https://github.com/wangchengpei/viamq/releases/tag/v0.2.0) 下载对应的 `x86_64` 或 `aarch64` 压缩包及 `SHA256SUMS` 到同一目录，执行以下命令并保持进程在线。
 
 ```sh
-sha256sum -c SHA256SUMS &&
-tar -xzf viamq-v0.1.0-linux-x86_64.tar.gz &&
-cd viamq-v0.1.0-linux-x86_64 &&
+name="viamq-v0.2.0-linux-$(uname -m)"
+awk -v file="$name.tar.gz" '$2 == file' SHA256SUMS | sha256sum -c - &&
+tar -xzf "$name.tar.gz" &&
+cd "$name" &&
 ./viamq --config ./broker.toml
 ```
 
@@ -83,6 +85,18 @@ remote_topic = "fleet/001/navigation/status"
 
 > [!NOTE]
 > 可靠上行使用 QoS 1。重连时可能重复投递，消费端可按业务消息 ID 去重。详见[持久上行配置](docs/broker-reference.md#持久-qos-1-上行)。
+
+## 启用 SQLite WAL
+
+需要持续写入离线消息或桥接队列时，可先在目标磁盘上对照测试。已有数据库请先[停机冷备](docs/linux-deployment.md#停机升级与回退)，再取消 `broker.toml` 顶层这一行的注释。
+
+```toml
+storage_journal_mode = "wal"
+```
+
+启动后从周期统计确认 `storage_journal_mode=wal`。不配置时沿用数据库当前模式。已有 WAL 库在移除该配置后仍使用 WAL。详见[配置说明](docs/broker-reference.md#sqlite-wal)和[设备复测记录](docs/v0.2.0.md)。
+
+在 NVMe 测试设备上，配置 WAL 并在 `[bridge]` 下设置 `retry_max_secs = 3` 后，三轮均在 180 秒内发出 7,200 条消息，发布端 PUBACK P99 为 9.192–9.485 ms。默认重试上限仍为 60 秒。缩短等待会增加离线期间的连接尝试，部署前请评估上游容量。
 
 ## 功能与文档
 

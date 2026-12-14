@@ -1,5 +1,7 @@
 # ViaMQ 开发计划
 
+当前迭代见 [v0.2.0 开发任务与验收清单](v0.2.0.md)。
+
 ViaMQ 对标 NanoMQ 面向车辆和边缘设备的产品形态，采用自研 Rust broker 内核。车端是首个部署场景，账号、topic 和业务路由由配置提供。NanoMQ 用于产品与互通对照，Mosquitto 继续用于 MQTT 协议行为交叉验证。[NanoMQ 官方仓库](https://github.com/nanomq/nanomq)
 
 1. **本地基础版**：在没有上游的条件下独立启动。两个标准 MQTT 3.1.1 客户端可按 topic 和通配符收发 QoS 0/1/2；断线与重启后按会话语义恢复；验证 Retain、Will、账号、ACL、TLS 和有界队列。目标设备部署验证后再标记发布。
