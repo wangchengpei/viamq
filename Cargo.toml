@@ -3,6 +3,7 @@ name = "viamq"
 version = "0.1.0"
 edition = "2021"
 license = "Apache-2.0"
+repository = "https://github.com/wangchengpei/viamq"
 description = "MQTT broker for edge devices with SQLite persistence and single-upstream bridging"
 include = [
     "/src/**/*.rs",

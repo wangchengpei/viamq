@@ -30,9 +30,18 @@ flowchart LR
 
 ## 快速开始
 
-在 Linux 上准备好 Rust 工具链和 Mosquitto 命令行客户端。以下示例使用三个终端，演示如何订阅所有车辆的状态并发布一条上线消息。
+准备好 Mosquitto 命令行客户端。以下示例使用三个终端，演示如何订阅所有车辆的状态并发布一条上线消息。
 
-**1. 启动 ViaMQ**　从仓库根目录运行，保持进程在线。
+**1. 启动 ViaMQ**　在 Linux x86_64 上，从 [预发布页面](https://github.com/wangchengpei/viamq/releases/tag/v0.1.0) 下载压缩包和 `SHA256SUMS` 到同一目录，执行以下命令并保持进程在线。
+
+```sh
+sha256sum -c SHA256SUMS &&
+tar -xzf viamq-v0.1.0-linux-x86_64.tar.gz &&
+cd viamq-v0.1.0-linux-x86_64 &&
+./viamq --config ./broker.toml
+```
+
+也可以安装 Rust 工具链后，从仓库根目录编译运行。
 
 ```sh
 cargo run --release --locked -- --config ./broker.toml
