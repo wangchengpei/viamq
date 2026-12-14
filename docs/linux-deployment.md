@@ -18,7 +18,17 @@ sha256sum target/release/viamq
 
 ```sh
 python3 tests/upgrade.py /path/to/installed/viamq target/release/viamq
+python3 tests/upgrade.py /path/to/installed/viamq target/release/viamq --configured-wal
 ```
+
+第二条命令要求候选程序支持 v0.2.0 的 WAL 配置。脚本分别验证升级后的保留值、离线 QoS 1、原配置重启和冷备恢复，还会核对数据库完整性。`--upgrade-to-wal` 可单独用于对照停机后由脚本预先切换 WAL 的路径。
+
+## 启用 WAL
+
+1. 按[停机升级与回退](#停机升级与回退)备份整个数据库目录、原配置与原程序。使用本地磁盘，预留日志空间。
+2. 在新配置的 `storage_db` 旁加入 `storage_journal_mode = "wal"`，保留原数据库路径。设置 `stats_interval_secs = 30` 并从原工作目录启动。
+3. 检查首个周期统计中的 `storage_journal_mode=wal`，复测持久订阅和离线投递。切换失败时先停机排查锁冲突和目录权限。
+4. 移除配置只会停止显式请求 WAL。需要恢复升级前模式和数据时，按冷备流程恢复整套文件。不要把包含新配置项的文件传给 v0.1.0。
 
 ## 启动可执行文件
 

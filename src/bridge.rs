@@ -47,6 +47,7 @@ pub struct Config {
     #[serde(default)]
     local_to_remote_queue_max_messages: u32,
     uplink_max_inflight: Option<usize>,
+    retry_max_secs: Option<u64>,
     uplink_queue_identity: Option<String>,
     #[serde(default)]
     uplink_queue_ttl_secs: u32,
@@ -513,10 +514,10 @@ struct InflightPublish {
 
 const INITIAL_RETRY_MS: u64 = 3_000;
 
-fn retry_delay(ceiling_ms: &mut u64, sample: u32) -> Duration {
+fn retry_delay(ceiling_ms: &mut u64, max_ms: u64, sample: u32) -> Duration {
     let half = *ceiling_ms / 2;
     let delay = half + u64::from(sample) * half / u64::from(u32::MAX);
-    *ceiling_ms = (*ceiling_ms * 2).min(60_000);
+    *ceiling_ms = (*ceiling_ms * 2).min(max_ms);
     Duration::from_millis(delay)
 }
 
@@ -529,6 +530,7 @@ enum LinkHistory {
 pub struct Bridge {
     history: LinkHistory,
     retry_ceiling_ms: u64,
+    retry_max_ms: u64,
     address: String,
     tls: Option<(TlsConnector, ServerName<'static>)>,
     connect: BytesMut,
@@ -622,6 +624,10 @@ impl Config {
             }
         }
 
+        let retry_max_secs = self.retry_max_secs.unwrap_or(60);
+        if !(3..=60).contains(&retry_max_secs) {
+            return Err(invalid("retry_max_secs must be 3..60"));
+        }
         let uplink_max_inflight = self.uplink_max_inflight.unwrap_or(1);
         if !(1..=16).contains(&uplink_max_inflight) {
             return Err(invalid("uplink_max_inflight must be 1..16"));
@@ -780,6 +786,7 @@ impl Config {
         Ok(Bridge {
             history: LinkHistory::Starting,
             retry_ceiling_ms: INITIAL_RETRY_MS,
+            retry_max_ms: retry_max_secs * 1000,
             address,
             tls,
             connect,
@@ -885,7 +892,7 @@ impl Bridge {
                 Ok(()) => u32::from_ne_bytes(bytes),
                 Err(_) => u32::MAX,
             };
-            let delay = retry_delay(&mut self.retry_ceiling_ms, sample);
+            let delay = retry_delay(&mut self.retry_ceiling_ms, self.retry_max_ms, sample);
             eprintln!("bridge {} retry in {} ms", self.address, delay.as_millis());
             sleep(delay).await;
         }
@@ -1221,10 +1228,31 @@ mod tests {
             let mut ceiling = INITIAL_RETRY_MS;
             for upper in [3_000, 6_000, 12_000, 24_000, 48_000, 60_000, 60_000] {
                 assert_eq!(
-                    retry_delay(&mut ceiling, sample),
+                    retry_delay(&mut ceiling, 60_000, sample),
                     Duration::from_millis(upper / divisor)
                 );
             }
+        }
+    }
+
+    #[test]
+    fn configured_retry_cap_preserves_jitter() {
+        let config = |seconds| {
+            toml::from_str::<Config>(&format!(
+                "remote_address='127.0.0.1:1883'\nclient_id='edge'\nretry_max_secs={seconds}\nlocal_to_remote=[{{local_topic='up',remote_topic='up'}}]"
+            ))
+            .unwrap()
+            .prepare()
+        };
+        for seconds in [2, 61] {
+            assert!(config(seconds).is_err());
+        }
+        let mut bridge = config(3).unwrap();
+        for (sample, expected) in [(u32::MAX, 3000), (0, 1500), (u32::MAX, 3000)] {
+            assert_eq!(
+                retry_delay(&mut bridge.retry_ceiling_ms, bridge.retry_max_ms, sample),
+                Duration::from_millis(expected)
+            );
         }
     }
 

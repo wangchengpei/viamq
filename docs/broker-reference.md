@@ -122,6 +122,12 @@ remote_topic = "fleet/001/navigation/status"
 - 默认两个方向都传递实时 QoS 0 事件。上行清除 RETAIN，下行跳过订阅时收到的保留快照。首次启动立即连接，断开后随机等待 1.5 至 3 秒重试。连续握手失败时，等待窗口依次增长至 3–6、6–12、12–24、24–48 秒，最终保持在 30–60 秒。MQTT 握手与配置的订阅全部成功后，重置等待窗口。离线期间的上行事件及在线队列（32 条）溢出时的旧事件会丢失。本地 PUBACK/PUBREC 只确认本地 broker 接收。
 - 运行 `cargo build --locked && python3 tests/bridge.py` 可用两个独立进程验证 TLS 上游身份校验、单连接双向收发、断线隔离与恢复。
 
+#### 控制重试间隔
+
+在 `[bridge]` 中可设置 `retry_max_secs`（整数 3–60，默认 60）。它限制连续失败后的单次随机等待，首次等待仍为 1.5–3 秒。设置为 3 时，每次重试前都在 1.5–3 秒内随机等待。DNS、TCP、TLS 和 MQTT 握手耗时另计。
+
+上限越低，短时断网恢复后越快发起下一次连接，但长时间离线或凭据失效时也会更频繁地访问上游。批量部署前应评估上游连接容量。该设置不改变本地持久化、上行并发窗口或 QoS 1 的重复投递语义。
+
 #### 按车辆映射主题
 
 在桥接级设置后添加两条路由：
@@ -394,9 +400,23 @@ storage_db = "./broker.sqlite"
 
 构建后运行 `python3 tests/session_db.py`，覆盖强制终止后的两种 QoS 恢复、事务回滚、权限收窄和会话清除。
 
+### SQLite WAL
+
+从 v0.2.0 起，在 TOML 顶层显式启用 WAL。只接受小写 `"wal"`，且必须同时提供 `storage_db`。仅使用 `retained_db` 的配置不支持该选项。
+
+```toml
+storage_db = "./broker.sqlite"
+storage_journal_mode = "wal"
+stats_interval_secs = 30
+```
+
+缺省时沿用数据库现有日志模式。SQLite 会记住 WAL，移除配置不会切回回滚日志。启用时 ViaMQ 在建表前确认实际模式，遇到锁冲突或模式切换失败会中止启动。保留独占锁、`synchronous=EXTRA` 及事务提交后确认的行为。
+
+在周期统计中查看 `storage_journal_mode=wal` 或 `storage_journal_mode=delete`。内存模式省略该字段。启动日志中的 `open SQLite storage` 表示打开或初始化数据库失败，`enable SQLite WAL` 表示切换日志模式失败。检查是否有其他进程占用库、目录能否创建日志文件及剩余空间。不要直接删除 `-wal` 文件。
+
 ### SQLite 写满与慢写验证
 
-在 x86_64 Linux/glibc 上，执行 `cargo build --locked` 后运行 `python3 tests/storage_pressure.py`（需要 C 编译器）。脚本在临时目录启动 debug broker，仅对其 SQLite 回滚日志的写调用注入故障。
+在 Linux/glibc 上，执行 `cargo build --locked` 后运行 `python3 tests/storage_pressure.py`（需要 C 编译器）。脚本在临时目录启动 debug broker，仅对其 SQLite 回滚日志的写调用注入故障。加上 `--wal` 后由 broker 配置启用 WAL，并对临时库的 WAL 文件注入故障。
 
 - **空间不足**。日志写入返回 ENOSPC 后，SQLite 报告数据库或磁盘已满。QoS 1 保留发布没有收到 PUBACK，旧保留值仍可读取。强制结束并重启进程后，旧值和离线订阅均可恢复，队列中没有失败发布。第二次故障解除后在同一进程重试成功，离线订阅者收到一条消息。
 - **慢写**。测试为一次 SQLite 日志写入注入至少 200 ms 延迟，并在收到独立连接的 PINGRESP、确认发布方尚无 PUBACK 后放行写入。提交成功后发布方才收到 PUBACK。2026-11-30 本机 debug 构建的空闲 PING 中位数为 0.19 ms，慢写期间五次往返分别为 0.21、0.52、0.13、0.12、0.40 ms。此前同步写盘与网络共用线程时，同类探测为 209–220 ms。这个测试验证独立连接的保活响应，持续负载下的发布与订阅延迟需另测。

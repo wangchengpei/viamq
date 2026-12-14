@@ -57,7 +57,7 @@ def paced_pair(sub, pub, topic, slot, target, sent, ack_ms):
     return observations, peak, max(t - (slot + i / 5) for i, t in enumerate(sent))
 
 
-def run(root, online_secs, offline_secs, recovery_secs, trace_storage=False, fixed_count=False, edge_binary=BINARY, inflight=None, one_way_delay_ms=0, paced=False, wal=False, device_io=False):
+def run(root, online_secs, offline_secs, recovery_secs, trace_storage=False, fixed_count=False, edge_binary=BINARY, inflight=None, one_way_delay_ms=0, paced=False, wal=False, device_io=False, retry_max_secs=None):
     phases = (online_secs, offline_secs, recovery_secs) if offline_secs else (online_secs,)
     duration = sum(phases)
     with ExitStack() as stack:
@@ -85,6 +85,9 @@ def run(root, online_secs, offline_secs, recovery_secs, trace_storage=False, fix
                        f'[bridge]\nremote_address="{HOST}:{port}"\nclient_id="load-edge"\n'
                        f'local_to_remote_queue_max_messages={40 * duration}\n'
                        'local_to_remote=[{local_topic="load/q1/#",remote_topic="load/q1/#"}]')
+        if retry_max_secs is not None:
+            with cfg.open("a") as out:
+                out.write(f"\nretry_max_secs={retry_max_secs}\n")
         if inflight is not None:
             with cfg.open("a") as out:
                 out.write(f"\nuplink_max_inflight={inflight}\n")
@@ -237,8 +240,9 @@ def run(root, online_secs, offline_secs, recovery_secs, trace_storage=False, fix
             written = (sectors_after - sectors_before) * 512
             print(f"device={stat_path.resolve().parent.name} dev_id={dev_id} "
                   f"device_write_bytes={written} device_bytes_per_message={written/total:.0f}")
-        print(f"peak_rss_kib={proc_field(edge.pid, 'status', 'VmHWM')} "
-              f"final_drain_s={stats[-1][0]-max(sent_times or [bounds[-1][0]]):.3f}")
+        print(f"peak_rss_kib={proc_field(edge.pid, 'status', 'VmHWM')}")
+        if paced:
+            print(f"final_drain_s={stats[-1][0]-max(sent_times):.3f}")
         cloud.loop_stop()
         expected = {(f"load/q1/{i}", seq.to_bytes(8, "big") + bytes(56))
                     for i, obs in enumerate(observations) for seq in range(len(obs))}
@@ -307,6 +311,7 @@ if __name__ == "__main__":
     mode.add_argument("--paced", action="store_true", help="schedule 40 publishes/s with up to 16 outstanding per publisher")
     mode.add_argument("--fixed-count", action="store_true", help="finish exactly 40 messages per nominal second in each phase")
     parser.add_argument("--edge-binary", default=BINARY)
+    parser.add_argument("--retry-max-secs", type=int, help="override the bridge retry delay cap")
     parser.add_argument("--inflight", type=int, choices=range(1, 17))
     parser.add_argument("--one-way-delay-ms", type=int, default=0, help="added propagation delay per relay direction")
     args = parser.parse_args()
@@ -316,4 +321,5 @@ if __name__ == "__main__":
         parser.error("use at least two seconds per phase, or ONLINE 0 0 for uninterrupted traffic")
     with tempfile.TemporaryDirectory() as tmp:
         run(Path(tmp), *args.phase_seconds, trace_storage=args.trace_storage, fixed_count=args.fixed_count,
-            edge_binary=args.edge_binary, inflight=args.inflight, one_way_delay_ms=args.one_way_delay_ms, paced=args.paced, wal=args.wal, device_io=args.device_io)
+            edge_binary=args.edge_binary, inflight=args.inflight, one_way_delay_ms=args.one_way_delay_ms, paced=args.paced, wal=args.wal, device_io=args.device_io,
+            retry_max_secs=args.retry_max_secs)

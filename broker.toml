@@ -1,5 +1,7 @@
 listen = "127.0.0.1:1883"
 storage_db = "./broker.sqlite"
+# 可选。首次切换前停机冷备。移除该设置后，已有 WAL 库仍使用 WAL。
+# storage_journal_mode = "wal"
 stats_interval_secs = 30
 
 [auth]
@@ -26,6 +28,7 @@ password = "replace-with-ota-password"
 # password = "replace-with-cloud-password"
 # local_to_remote_queue_max_messages = 256
 # uplink_max_inflight = 1
+# retry_max_secs = 60
 
 # [[bridge.remote_to_local]]
 # remote_topic = "fleet/001/navigation/update"
