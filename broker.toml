@@ -1,0 +1,44 @@
+listen = "127.0.0.1:1883"
+storage_db = "./broker.sqlite"
+stats_interval_secs = 30
+
+[auth]
+# true 要求本地 MQTT 客户端登录；false 允许匿名连接。
+enabled = false
+
+# 启用鉴权前替换示例密码。省略 publish / subscribe 时，各自默认 ["#"]。
+[[auth.accounts]]
+username = "compass"
+password = "replace-with-compass-password"
+
+[[auth.accounts]]
+username = "ota"
+password = "replace-with-ota-password"
+
+# 车端桥接：填写云端连接信息和实际业务主题后，取消下方配置行的注释。
+# [bridge]
+# remote_address = "mqtt.example.com:8883"
+# client_id = "vehicle-001"
+# ca_cert_file = "/opt/certs/root_cert.crt"
+# cert_file = "/opt/certs/device_cert.crt"
+# key_file = "/opt/certs/device_key.pem"
+# username = "vehicle-001"
+# password = "replace-with-cloud-password"
+# local_to_remote_queue_max_messages = 256
+# uplink_max_inflight = 1
+
+# [[bridge.remote_to_local]]
+# remote_topic = "fleet/001/navigation/update"
+# local_topic = "map/update"
+
+# [[bridge.remote_to_local]]
+# remote_topic = "fleet/001/cache/query"
+# local_topic = "/ota/001/mapservice/get_cache_size"
+
+# [[bridge.local_to_remote]]
+# local_topic = "/ota/001/vehicle/cache_size"
+# remote_topic = "fleet/001/cache/reply"
+
+# [[bridge.local_to_remote]]
+# local_topic = "navigation/status"
+# remote_topic = "fleet/001/navigation/status"

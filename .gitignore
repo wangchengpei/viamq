@@ -1,0 +1,9 @@
+/target/
+/broker.sqlite
+/broker.sqlite-*
+/credentials/
+/.aws/
+/.codex/
+/.agents/
+__pycache__/
+*.pyc
