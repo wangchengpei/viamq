@@ -18,10 +18,18 @@ pub fn open(
     )
     .map_err(io::Error::other)?;
     db.busy_timeout(Duration::ZERO).map_err(io::Error::other)?;
+    db.execute_batch("PRAGMA locking_mode=EXCLUSIVE; PRAGMA synchronous=EXTRA;")
+        .map_err(io::Error::other)?;
+    if let Some(crate::JournalMode::Wal) = config.storage_journal_mode {
+        let mode: String = db
+            .query_row("PRAGMA journal_mode=WAL", [], |row| row.get(0))
+            .map_err(|err| io::Error::other(format!("enable SQLite WAL: {err}")))?;
+        if mode != "wal" {
+            return Err(io::Error::other(format!("SQLite refused WAL, mode={mode}")));
+        }
+    }
     db.execute_batch(
-        "PRAGMA locking_mode=EXCLUSIVE;
-        PRAGMA synchronous=EXTRA;
-        BEGIN EXCLUSIVE;
+        "BEGIN EXCLUSIVE;
         CREATE TABLE IF NOT EXISTS retained (
             topic TEXT PRIMARY KEY NOT NULL, qos INTEGER NOT NULL, payload BLOB NOT NULL, publisher TEXT
         );

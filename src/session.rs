@@ -217,6 +217,12 @@ impl Broker {
             self.retained_bytes.get(), self.retained_byte_rejections, self.subscription_limit_rejections,
             queued, awaiting_puback_or_pubrec, awaiting_pubcomp, incoming_qos2, self.retained.borrow().len(), self.retained_topic_rejections
         );
+        if let Some(db) = &self.store {
+            let mode: String = db
+                .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+                .map_err(io::Error::other)?;
+            line.push_str(&format!(" storage_journal_mode={mode}"));
+        }
         if let Some(uplink) = &self.uplink {
             line.push_str(&uplink.stats(self.store.as_deref())?);
         }

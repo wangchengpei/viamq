@@ -24,12 +24,9 @@ def ping_ms(peer):
 
 def check(directory, wal=False):
     db = directory / "broker.sqlite"
-    if wal:
-        with closing(sqlite3.connect(db)) as conn:
-            mode = conn.execute("PRAGMA journal_mode=WAL").fetchone()
-            assert mode == ("wal",), mode
+    journal = 'storage_journal_mode="wal"\n' if wal else ""
     config = directory / "broker.toml"
-    config.write_text(f'storage_db = "{db}"\n')
+    config.write_text(f'storage_db = "{db}"\n{journal}')
     full = directory / "full"
     slow = directory / "slow"
     started = directory / "started"
@@ -118,7 +115,7 @@ def check(directory, wal=False):
 
     check_ack_rollback(db, env, slow, started)
     check_takeover_rollback(env, full)
-    config.write_text(f'experimental_mqtt5 = true\nstorage_db = "{db}"\n')
+    config.write_text(f'experimental_mqtt5 = true\nstorage_db = "{db}"\n{journal}')
     check_pubrel_rollback(db, env, full)
 
 

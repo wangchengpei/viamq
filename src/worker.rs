@@ -168,7 +168,9 @@ impl State {
             return Err(invalid("durable bridge requires storage_db"));
         }
         if let Some(path) = config.storage_db.as_ref().or(config.retained_db.as_ref()) {
-            let db = Rc::new(storage::open(path, broker.retained.get_mut(), config)?);
+            let db = storage::open(path, broker.retained.get_mut(), config)
+                .map_err(|err| io::Error::new(err.kind(), format!("open SQLite storage: {err}")))?;
+            let db = Rc::new(db);
             if let Some(deadline) = crate::bridge::open_outbox(
                 &db,
                 broker.uplink.as_ref(),

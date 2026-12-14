@@ -44,6 +44,12 @@ struct ListenerConfig {
 }
 
 #[derive(serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum JournalMode {
+    Wal,
+}
+
+#[derive(serde::Deserialize)]
 #[serde(default, deny_unknown_fields)]
 struct Config {
     auth: Option<auth::Config>,
@@ -66,6 +72,7 @@ struct Config {
     max_retained_topics: usize,
     max_retained_bytes: usize,
     max_session_subscriptions: Option<usize>,
+    storage_journal_mode: Option<JournalMode>,
     storage_db: Option<std::path::PathBuf>,
     retained_db: Option<std::path::PathBuf>,
 }
@@ -95,6 +102,7 @@ impl Default for Config {
             max_retained_bytes: 64 * 1024 * 1024,
             retained_db: None,
             storage_db: None,
+            storage_journal_mode: None,
         }
     }
 }
@@ -131,6 +139,9 @@ impl Config {
         }
         if config.storage_db.is_some() && config.retained_db.is_some() {
             return Err(invalid("select storage_db or retained_db"));
+        }
+        if config.storage_journal_mode.is_some() && config.storage_db.is_none() {
+            return Err(invalid("storage_journal_mode requires storage_db"));
         }
         Ok(config)
     }

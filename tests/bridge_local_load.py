@@ -79,11 +79,9 @@ def run(root, online_secs, offline_secs, recovery_secs, trace_storage=False, fix
             print(f"direct_ping_ms={rtts[0]:.2f} relay_ping_ms={rtts[1]:.2f}", flush=True)
             assert rtts[1] >= 2 * one_way_delay_ms
         db = root / "edge.db"
-        if wal:
-            with closing(sqlite3.connect(db)) as conn:
-                assert conn.execute("PRAGMA journal_mode=WAL").fetchone() == ("wal",)
+        journal = 'storage_journal_mode="wal"\n' if wal else ""
         cfg = root / "edge.toml"
-        cfg.write_text(f'listen="{HOST}:0"\nstorage_db="{db}"\nstats_interval_secs=1\n'
+        cfg.write_text(f'listen="{HOST}:0"\nstorage_db="{db}"\nstats_interval_secs=1\n{journal}'
                        f'[bridge]\nremote_address="{HOST}:{port}"\nclient_id="load-edge"\n'
                        f'local_to_remote_queue_max_messages={40 * duration}\n'
                        'local_to_remote=[{local_topic="load/q1/#",remote_topic="load/q1/#"}]')
@@ -239,6 +237,8 @@ def run(root, online_secs, offline_secs, recovery_secs, trace_storage=False, fix
             written = (sectors_after - sectors_before) * 512
             print(f"device={stat_path.resolve().parent.name} dev_id={dev_id} "
                   f"device_write_bytes={written} device_bytes_per_message={written/total:.0f}")
+        print(f"peak_rss_kib={proc_field(edge.pid, 'status', 'VmHWM')} "
+              f"final_drain_s={stats[-1][0]-max(sent_times or [bounds[-1][0]]):.3f}")
         cloud.loop_stop()
         expected = {(f"load/q1/{i}", seq.to_bytes(8, "big") + bytes(56))
                     for i, obs in enumerate(observations) for seq in range(len(obs))}
