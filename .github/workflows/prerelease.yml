@@ -25,20 +25,28 @@ jobs:
         run: |
           version=$(cargo metadata --locked --no-deps --format-version 1 | jq -r '.packages[0].version')
           test "$GITHUB_REF_NAME" = "v$version"
-      - name: Build and test
+      - name: Build and run Rust tests
         run: |
           cargo fmt --check
           cargo test --locked --release -- --include-ignored
           cargo build --locked --release
-          python3 -m venv .venv
-          .venv/bin/pip install paho-mqtt==2.1.0
-          source .venv/bin/activate
           mkdir -p target/debug
           ln -s ../release/viamq target/debug/viamq
+      - name: Install MQTT test clients
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends mosquitto-clients
+          python3 -m venv .venv
+          .venv/bin/pip install paho-mqtt==2.1.0
+          echo "$PWD/.venv/bin" >> "$GITHUB_PATH"
+      - name: Check MQTT, persistent sessions and stats
+        run: |
           python tests/local_baseline.py
           python tests/session_db.py
           python tests/storage_mode.py
           python tests/system_stats.py
+      - name: Exercise journal failures and outbox recovery
+        run: |
           for flag in '' --wal; do
             python tests/bridge_outbox.py $flag
             python tests/storage_pressure.py $flag
